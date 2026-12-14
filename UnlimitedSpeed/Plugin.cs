@@ -1,0 +1,241 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Entities.Character;
+using Sandbox.Game.World;
+using Sandbox.Graphics.GUI;
+using VRage.Game;
+using VRage.Plugins;
+using VRage.Utils;
+
+namespace UnlimitedSpeed
+{
+    /// <summary>
+    /// Plugin Pulsar (Space Engineers 1) : retire ou règle la limite de vitesse
+    /// des petits grids, grands grids et du joueur (jetpack).
+    /// </summary>
+    public class Plugin : IPlugin
+    {
+        public const string Name = "Unlimited Speed";
+
+        Harmony harmony;
+
+        public void Init(object gameInstance)
+        {
+            SpeedConfig.Load();
+            harmony = new Harmony("UnlimitedSpeed");
+            Patches.Apply(harmony);
+            Log("Loaded, mode: " + SpeedConfig.Current.Mode);
+        }
+
+        public void Update()
+        {
+        }
+
+        public void Dispose()
+        {
+            harmony?.UnpatchAll("UnlimitedSpeed");
+            harmony = null;
+        }
+
+        /// <summary>Appelé par Pulsar via le bouton de configuration.</summary>
+        public void OpenConfigDialog()
+        {
+            MyGuiSandbox.AddScreen(new ConfigScreen());
+        }
+
+        public static void Log(string message)
+        {
+            try
+            {
+                MyLog.Default?.WriteLineAndConsole("[" + Name + "] " + message);
+            }
+            catch
+            {
+                // journalisation best effort
+            }
+        }
+
+        /// <summary>Réapplique la limite aux grids déjà chargés (sinon valable après rechargement).</summary>
+        public static void RefreshLoadedGrids()
+        {
+            try
+            {
+                foreach (var entity in new List<VRage.Game.Entity.MyEntity>(MyEntities.GetEntities()))
+                {
+                    var grid = entity as MyCubeGrid;
+                    if (grid?.Physics?.RigidBody != null)
+                        grid.Physics.SetDefaultRigidBodyMaxVelocities();
+                }
+            }
+            catch (Exception e)
+            {
+                Log("Could not refresh loaded grids: " + e.Message);
+            }
+        }
+    }
+
+    static class Patches
+    {
+        static MethodInfo shipMax;
+
+        public static void Apply(Harmony harmony)
+        {
+            var gridPhysics = AccessTools.TypeByName("Sandbox.Game.Entities.Cube.MyGridPhysics");
+            shipMax = AccessTools.Method(gridPhysics, "ShipMaxLinearVelocity");
+
+            Postfix(harmony, AccessTools.Method(gridPhysics, "LargeShipMaxLinearVelocity"), nameof(LargePostfix));
+            Postfix(harmony, AccessTools.Method(gridPhysics, "SmallShipMaxLinearVelocity"), nameof(SmallPostfix));
+            Postfix(harmony, shipMax, nameof(ShipPostfix));
+            Postfix(harmony, AccessTools.Method(gridPhysics, "GetShipMaxLinearVelocity"), nameof(BySizePostfix));
+
+            var dial = AccessTools.PropertyGetter(
+                AccessTools.TypeByName("Sandbox.Game.GUI.MyStatControlledEntitySpeed"), "MaxValue");
+            Postfix(harmony, dial, nameof(DialPostfix));
+
+            // Joueur / jetpack : le jeu réutilise la limite des vaisseaux (+ vitesse de course).
+            // On remplace cet appel par une limite dédiée dans les classes concernées.
+            var transpiler = new HarmonyMethod(typeof(Patches), nameof(PlayerTranspiler));
+            foreach (var typeName in new[]
+            {
+                "Sandbox.Engine.Physics.MyCharacterProxy",
+                "Sandbox.Game.EntityComponents.MyJetpackThrustComponent",
+            })
+            {
+                var type = AccessTools.TypeByName(typeName);
+                if (type == null)
+                {
+                    Plugin.Log("Type not found: " + typeName);
+                    continue;
+                }
+
+                foreach (var method in AccessTools.GetDeclaredMethods(type))
+                {
+                    if (!CallsShipMax(method)) continue;
+                    try
+                    {
+                        harmony.Patch(method, transpiler: transpiler);
+                    }
+                    catch (Exception e)
+                    {
+                        Plugin.Log("Player patch failed on " + method.Name + ": " + e.Message);
+                    }
+                }
+            }
+        }
+
+        static void Postfix(Harmony harmony, MethodInfo target, string postfix)
+        {
+            if (target == null)
+            {
+                Plugin.Log("Method not found for " + postfix);
+                return;
+            }
+            harmony.Patch(target, postfix: new HarmonyMethod(typeof(Patches), postfix));
+        }
+
+        static bool CallsShipMax(MethodInfo method)
+        {
+            if (method.IsAbstract || shipMax == null) return false;
+            byte[] il;
+            try { il = method.GetMethodBody()?.GetILAsByteArray(); }
+            catch { return false; }
+            if (il == null) return false;
+
+            byte[] token = BitConverter.GetBytes(shipMax.MetadataToken);
+            for (int i = 0; i + 4 < il.Length; i++)
+            {
+                if (il[i] == 0x28 && il[i + 1] == token[0] && il[i + 2] == token[1]
+                    && il[i + 3] == token[2] && il[i + 4] == token[3])
+                    return true;
+            }
+            return false;
+        }
+
+        static void LargePostfix(ref float __result) =>
+            __result = SpeedConfig.Current.Resolve(SpeedCategory.LargeGrid, __result);
+
+        static void SmallPostfix(ref float __result) =>
+            __result = SpeedConfig.Current.Resolve(SpeedCategory.SmallGrid, __result);
+
+        static void ShipPostfix(ref float __result)
+        {
+            var config = SpeedConfig.Current;
+            if (config.Mode == SpeedMode.Vanilla) return;
+            __result = Math.Max(
+                config.Resolve(SpeedCategory.LargeGrid, __result),
+                config.Resolve(SpeedCategory.SmallGrid, __result));
+        }
+
+        static void BySizePostfix(MyCubeSize size, ref float __result) =>
+            __result = SpeedConfig.Current.Resolve(
+                size == MyCubeSize.Large ? SpeedCategory.LargeGrid : SpeedCategory.SmallGrid, __result);
+
+        /// <summary>Vitesse de course max du personnage local : le jeu l'ajoute à la limite des vaisseaux.</summary>
+        static float RunSpeed()
+        {
+            var definition = MySession.Static?.LocalCharacter?.Definition;
+            return definition == null
+                ? 0f
+                : Math.Max(definition.MaxSprintSpeed, Math.Max(definition.MaxRunSpeed, definition.MaxBackrunSpeed));
+        }
+
+        /// <summary>Vitesse totale max du joueur (jetpack compris) dans le mode courant.</summary>
+        static float PlayerTotalLimit()
+        {
+            var config = SpeedConfig.Current;
+            float limit = config.Resolve(SpeedCategory.Player, 0f);
+            return limit >= SpeedConfig.EngineMax ? limit : Math.Max(0f, limit - RunSpeed());
+        }
+
+        /// <summary>
+        /// Remplace MyGridPhysics.ShipMaxLinearVelocity() dans le code du personnage.
+        /// Le jeu y ajoute la vitesse de course : on la retranche pour que la valeur saisie soit la vitesse totale.
+        /// </summary>
+        public static float PlayerLimit()
+        {
+            var config = SpeedConfig.Current;
+            // En mode Vanilla, le postfixe de ShipMaxLinearVelocity renvoie la valeur d'origine.
+            if (config.Mode == SpeedMode.Vanilla)
+                return (float)shipMax.Invoke(null, null);
+            return PlayerTotalLimit();
+        }
+
+        /// <summary>Échelle du cadran de vitesse : limite de l'entité contrôlée (vaisseau ou joueur).</summary>
+        static void DialPostfix(ref float __result)
+        {
+            var config = SpeedConfig.Current;
+            if (config.Mode == SpeedMode.Vanilla) return;
+
+            var entity = MySession.Static?.ControlledEntity?.Entity;
+            if (entity is MyCubeBlock block)
+            {
+                var category = block.CubeGrid.GridSizeEnum == MyCubeSize.Large
+                    ? SpeedCategory.LargeGrid
+                    : SpeedCategory.SmallGrid;
+                __result = config.Resolve(category, __result) + 7f;
+            }
+            else if (entity is MyCharacter)
+            {
+                __result = PlayerTotalLimit() + 7f;
+            }
+        }
+
+        static IEnumerable<CodeInstruction> PlayerTranspiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var replacement = AccessTools.Method(typeof(Patches), nameof(PlayerLimit));
+            foreach (var instruction in instructions)
+            {
+                if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt)
+                    && instruction.operand is MethodInfo method && method == shipMax)
+                {
+                    instruction.operand = replacement;
+                }
+                yield return instruction;
+            }
+        }
+    }
+}

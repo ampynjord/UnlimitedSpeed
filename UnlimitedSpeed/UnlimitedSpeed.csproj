@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>UnlimitedSpeed</AssemblyName>
+    <RootNamespace>UnlimitedSpeed</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>Unlimited Speed</Product>
+    <Description>Désactive ou règle la limite de vitesse (globale, petit grid, grand grid, joueur/jetpack).</Description>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SpaceEngineersBin Condition="'$(SpaceEngineersBin)' == ''">C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers\Bin64</SpaceEngineersBin>
+    <HarmonyDll Condition="'$(HarmonyDll)' == ''">$(APPDATA)\Pulsar\Libraries\Interim\0Harmony.dll</HarmonyDll>
+  </PropertyGroup>
+
+  <!-- Le jeu tourne sous .NET 10 alors que le SDK installé est le 9 :
+       on compile contre les assemblies de référence .NET 10 (dossier refs-net10). -->
+  <PropertyGroup>
+    <Net10Refs Condition="'$(Net10Refs)' == ''">$(MSBuildThisFileDirectory)..\refs-net10</Net10Refs>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(Net10Refs)\*.dll" Private="false" />
+    <Reference Include="$(HarmonyDll)" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\Sandbox.Game.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\Sandbox.Graphics.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\HavokWrapper.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\VRage.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\VRage.Game.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\VRage.Library.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\VRage.Math.dll" Private="false" />
+    <Reference Include="$(SpaceEngineersBin)\VRage.Input.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

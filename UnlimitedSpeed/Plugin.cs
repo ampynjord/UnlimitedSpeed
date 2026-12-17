@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
+using Sandbox.Engine.Physics;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Character;
+using Sandbox.Game.Entities.Cube;
+using Sandbox.Game.Multiplayer;
 using Sandbox.Game.World;
 using Sandbox.Graphics.GUI;
 using VRage.Game;
@@ -64,10 +67,17 @@ namespace UnlimitedSpeed
         {
             try
             {
+                var hierarchy = MyGridPhysicalHierarchy.Static;
                 foreach (var entity in new List<VRage.Game.Entity.MyEntity>(MyEntities.GetEntities()))
                 {
                     var grid = entity as MyCubeGrid;
-                    if (grid?.Physics?.RigidBody != null)
+                    if (grid?.Physics?.RigidBody == null) continue;
+
+                    // Comme MyCubeGrid.HierarchyUpdated : seuls les roots ont la limite par défaut,
+                    // les sous-grids gardent la limite relâchée (10x) pour suivre leur parent.
+                    if (hierarchy != null && hierarchy.GetRoot(grid) != grid)
+                        grid.Physics.SetRelaxedRigidBodyMaxVelocities();
+                    else
                         grid.Physics.SetDefaultRigidBodyMaxVelocities();
                 }
             }
@@ -96,12 +106,12 @@ namespace UnlimitedSpeed
                 AccessTools.TypeByName("Sandbox.Game.GUI.MyStatControlledEntitySpeed"), "MaxValue");
             Postfix(harmony, dial, nameof(DialPostfix));
 
-            // Joueur / jetpack : le jeu réutilise la limite des vaisseaux (+ vitesse de course).
-            // On remplace cet appel par une limite dédiée dans les classes concernées.
+            // Joueur / jetpack : seul le jetpack utilise la limite joueur. MyCharacterProxy
+            // garde la limite absolue vanilla (limite du grid le plus rapide + vitesse relative)
+            // via ShipPostfix, pour qu'un personnage puisse suivre un vaisseau plus rapide que lui.
             var transpiler = new HarmonyMethod(typeof(Patches), nameof(PlayerTranspiler));
             foreach (var typeName in new[]
             {
-                "Sandbox.Engine.Physics.MyCharacterProxy",
                 "Sandbox.Game.EntityComponents.MyJetpackThrustComponent",
             })
             {
@@ -155,24 +165,33 @@ namespace UnlimitedSpeed
             return false;
         }
 
-        static void LargePostfix(ref float __result) =>
+        static void LargePostfix(ref float __result)
+        {
+            if (!Sync.IsServer) return;
             __result = SpeedConfig.Current.Resolve(SpeedCategory.LargeGrid, __result);
+        }
 
-        static void SmallPostfix(ref float __result) =>
+        static void SmallPostfix(ref float __result)
+        {
+            if (!Sync.IsServer) return;
             __result = SpeedConfig.Current.Resolve(SpeedCategory.SmallGrid, __result);
+        }
 
         static void ShipPostfix(ref float __result)
         {
             var config = SpeedConfig.Current;
-            if (config.Mode == SpeedMode.Vanilla) return;
+            if (!Sync.IsServer || config.Mode == SpeedMode.Vanilla) return;
             __result = Math.Max(
                 config.Resolve(SpeedCategory.LargeGrid, __result),
                 config.Resolve(SpeedCategory.SmallGrid, __result));
         }
 
-        static void BySizePostfix(MyCubeSize size, ref float __result) =>
+        static void BySizePostfix(MyCubeSize size, ref float __result)
+        {
+            if (!Sync.IsServer) return;
             __result = SpeedConfig.Current.Resolve(
                 size == MyCubeSize.Large ? SpeedCategory.LargeGrid : SpeedCategory.SmallGrid, __result);
+        }
 
         /// <summary>Vitesse de course max du personnage local : le jeu l'ajoute à la limite des vaisseaux.</summary>
         static float RunSpeed()
@@ -198,9 +217,9 @@ namespace UnlimitedSpeed
         public static float PlayerLimit()
         {
             var config = SpeedConfig.Current;
-            // En mode Vanilla, le postfixe de ShipMaxLinearVelocity renvoie la valeur d'origine.
-            if (config.Mode == SpeedMode.Vanilla)
-                return (float)shipMax.Invoke(null, null);
+            // En mode Vanilla (ou client d'un serveur distant), on garde la valeur d'origine.
+            if (!Sync.IsServer || config.Mode == SpeedMode.Vanilla)
+                return MyGridPhysics.ShipMaxLinearVelocity();
             return PlayerTotalLimit();
         }
 
@@ -208,7 +227,7 @@ namespace UnlimitedSpeed
         static void DialPostfix(ref float __result)
         {
             var config = SpeedConfig.Current;
-            if (config.Mode == SpeedMode.Vanilla) return;
+            if (!Sync.IsServer || config.Mode == SpeedMode.Vanilla) return;
 
             var entity = MySession.Static?.ControlledEntity?.Entity;
             if (entity is MyCubeBlock block)

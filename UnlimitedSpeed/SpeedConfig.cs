@@ -35,7 +35,7 @@ namespace UnlimitedSpeed
 
         public float SmallGridSpeed = 500f;
         public float LargeGridSpeed = 300f;
-        public float PlayerSpeed = 200f;
+        public float PlayerSpeed = 500f;
 
         public bool SmallGridUnlimited;
         public bool LargeGridUnlimited;
@@ -76,6 +76,24 @@ namespace UnlimitedSpeed
             }
         }
 
+        /// <summary>Limite du grid le plus rapide dans le mode courant (EngineMax si un grid est illimité).</summary>
+        public float FastestGridLimit()
+        {
+            switch (Mode)
+            {
+                case SpeedMode.Unlimited:
+                    return EngineMax;
+                case SpeedMode.Global:
+                    return Clamp(GlobalSpeed);
+                case SpeedMode.PerCategory:
+                    return Math.Max(
+                        SmallGridUnlimited ? EngineMax : Clamp(SmallGridSpeed),
+                        LargeGridUnlimited ? EngineMax : Clamp(LargeGridSpeed));
+                default:
+                    return 0f;
+            }
+        }
+
         /// <summary>Retourne la limite à appliquer, <paramref name="vanilla"/> étant celle du jeu.</summary>
         public float Resolve(SpeedCategory category, float vanilla)
         {
@@ -90,7 +108,10 @@ namespace UnlimitedSpeed
                     {
                         case SpeedCategory.SmallGrid: return SmallGridUnlimited ? EngineMax : Clamp(SmallGridSpeed);
                         case SpeedCategory.LargeGrid: return LargeGridUnlimited ? EngineMax : Clamp(LargeGridSpeed);
-                        default: return PlayerUnlimited ? EngineMax : Clamp(PlayerSpeed);
+                        default:
+                            // La limite joueur ne descend jamais sous celle du grid le plus rapide :
+                            // sinon un personnage ne pourrait plus suivre un vaisseau plus rapide que lui.
+                            return PlayerUnlimited ? EngineMax : Math.Max(Clamp(PlayerSpeed), FastestGridLimit());
                     }
                 default:
                     return vanilla;

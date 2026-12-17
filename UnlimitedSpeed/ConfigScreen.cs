@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Globalization;
 using System.Text;
 using Sandbox.Graphics.GUI;
 using VRageMath;
@@ -58,9 +59,11 @@ namespace UnlimitedSpeed
             largeCheck = AddCheck(y, config.LargeGridUnlimited);
             y += RowHeight;
 
-            AddLabel(y, "Player / jetpack, total (m/s)");
+            AddLabel(y, "Player jetpack, total (m/s)");
             playerBox = AddBox(y, config.PlayerSpeed);
             playerCheck = AddCheck(y, config.PlayerUnlimited);
+            Controls.Add(new MyGuiControlLabel(new Vector2(Left + 0.02f, y + 0.026f), textScale: 0.6f,
+                text: "Never below the fastest grid limit"));
 
             Controls.Add(new MyGuiControlButton(
                 new Vector2(0f, Height / 2f - 0.05f), size: new Vector2(0.2f, 0.04f), text: new StringBuilder("Apply"),
@@ -139,6 +142,10 @@ namespace UnlimitedSpeed
             config.SmallGridUnlimited = smallCheck.IsChecked;
             config.LargeGridUnlimited = largeCheck.IsChecked;
             config.PlayerUnlimited = playerCheck.IsChecked;
+
+            // Un jetpack plus lent que le grid le plus rapide ne peut pas suivre un vaisseau à pleine vitesse.
+            if (config.Mode == SpeedMode.PerCategory && !config.PlayerUnlimited)
+                config.PlayerSpeed = Math.Max(config.PlayerSpeed, config.FastestGridLimit());
 
             SpeedConfig.Save();
             Plugin.RefreshLoadedGrids();

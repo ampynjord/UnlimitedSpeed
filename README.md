@@ -17,8 +17,10 @@ set one limit for everything, or tune small grids, large grids and the player (j
 - **Speed dial adapts**: the HUD dial scales to the limit of whatever you control (small grid, large grid, or character).
 - **In-game settings window**: open it with the gear button next to the plugin in Pulsar. Fields that have no effect
   in the selected mode are greyed out.
-- **Player value is the total speed**: the number you enter for the player is the real maximum, jetpack included.
-  The game normally adds the running speed on top; the plugin compensates for it.
+- **Player jetpack limit**: the number you enter for the player is the total jetpack speed, running speed included.
+  It applies while the jetpack produces thrust and never goes below the fastest grid limit, so you can still follow
+  or move inside a ship that is faster than the player limit. The settings screen keeps it at or above that minimum.
+  Walking, ladders and free fall keep the game's own caps, which follow the same fastest grid limit.
 - Settings are saved automatically and apply to grids already loaded when you click **Apply**.
 
 ## Install
@@ -47,6 +49,8 @@ Settings are stored in `%APPDATA%\SpaceEngineers\Storage\UnlimitedSpeed.cfg`.
 
 - The plugin acts locally. In multiplayer, the **host or server** runs the physics, so it only changes real speeds
   where the plugin is running on the physics side (single player, or when you host).
+- On a listen host, joined players' clients still run the vanilla limits (with or without the plugin) while the host
+  moves their grids and characters faster. Expect position corrections above 100 m/s on those clients.
 - Grids already in the world are updated when you click **Apply**; others pick the new limit up when loaded.
 - Tested on Space Engineers 1.211 with Pulsar 2.4 (Interim / .NET 10).
 

@@ -220,15 +220,18 @@ namespace UnlimitedSpeed
 
         /// <summary>
         /// Remplace MyGridPhysics.ShipMaxLinearVelocity() dans le code du personnage.
-        /// Le jeu y ajoute la vitesse de course : on la retranche pour que la valeur saisie soit la vitesse totale.
+        /// Le jeu y ajoute la vitesse de course : on la retranche pour que la valeur saisie soit la vitesse totale,
+        /// sans jamais descendre sous la limite du grid le plus rapide (sinon un personnage dans un vaisseau plus
+        /// rapide que la limite joueur serait ramené à cette limite absolue et ne pourrait plus suivre).
         /// </summary>
         public static float PlayerLimit(MyCharacter character)
         {
             var config = SpeedConfig.Current;
+            float shipMax = MyGridPhysics.ShipMaxLinearVelocity();
             // En mode Vanilla (ou client d'un serveur distant), on garde la valeur d'origine.
             if (!Sync.IsServer || config.Mode == SpeedMode.Vanilla)
-                return MyGridPhysics.ShipMaxLinearVelocity();
-            return PlayerTotalLimit(character);
+                return shipMax;
+            return Math.Max(PlayerTotalLimit(character), shipMax);
         }
 
         /// <summary>Échelle du cadran de vitesse : limite de l'entité contrôlée (vaisseau ou joueur).</summary>

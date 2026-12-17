@@ -91,6 +91,7 @@ namespace UnlimitedSpeed
     static class Patches
     {
         static MethodInfo shipMax;
+        static MethodInfo jetpackCharacter;
 
         public static void Apply(Harmony harmony)
         {
@@ -119,6 +120,13 @@ namespace UnlimitedSpeed
                 if (type == null)
                 {
                     Plugin.Log("Type not found: " + typeName);
+                    continue;
+                }
+
+                jetpackCharacter = AccessTools.PropertyGetter(type, "Character");
+                if (jetpackCharacter == null)
+                {
+                    Plugin.Log("Character getter not found on " + typeName);
                     continue;
                 }
 
@@ -193,34 +201,34 @@ namespace UnlimitedSpeed
                 size == MyCubeSize.Large ? SpeedCategory.LargeGrid : SpeedCategory.SmallGrid, __result);
         }
 
-        /// <summary>Vitesse de course max du personnage local : le jeu l'ajoute à la limite des vaisseaux.</summary>
-        static float RunSpeed()
+        /// <summary>Vitesse de course max du personnage : le jeu l'ajoute à la limite des vaisseaux.</summary>
+        static float RunSpeed(MyCharacter character)
         {
-            var definition = MySession.Static?.LocalCharacter?.Definition;
+            var definition = character?.Definition;
             return definition == null
                 ? 0f
                 : Math.Max(definition.MaxSprintSpeed, Math.Max(definition.MaxRunSpeed, definition.MaxBackrunSpeed));
         }
 
         /// <summary>Vitesse totale max du joueur (jetpack compris) dans le mode courant.</summary>
-        static float PlayerTotalLimit()
+        static float PlayerTotalLimit(MyCharacter character)
         {
             var config = SpeedConfig.Current;
             float limit = config.Resolve(SpeedCategory.Player, 0f);
-            return limit >= SpeedConfig.EngineMax ? limit : Math.Max(0f, limit - RunSpeed());
+            return limit >= SpeedConfig.EngineMax ? limit : Math.Max(0f, limit - RunSpeed(character));
         }
 
         /// <summary>
         /// Remplace MyGridPhysics.ShipMaxLinearVelocity() dans le code du personnage.
         /// Le jeu y ajoute la vitesse de course : on la retranche pour que la valeur saisie soit la vitesse totale.
         /// </summary>
-        public static float PlayerLimit()
+        public static float PlayerLimit(MyCharacter character)
         {
             var config = SpeedConfig.Current;
             // En mode Vanilla (ou client d'un serveur distant), on garde la valeur d'origine.
             if (!Sync.IsServer || config.Mode == SpeedMode.Vanilla)
                 return MyGridPhysics.ShipMaxLinearVelocity();
-            return PlayerTotalLimit();
+            return PlayerTotalLimit(character);
         }
 
         /// <summary>Échelle du cadran de vitesse : limite de l'entité contrôlée (vaisseau ou joueur).</summary>
@@ -237,9 +245,9 @@ namespace UnlimitedSpeed
                     : SpeedCategory.SmallGrid;
                 __result = config.Resolve(category, __result) + 7f;
             }
-            else if (entity is MyCharacter)
+            else if (entity is MyCharacter character)
             {
-                __result = PlayerTotalLimit() + 7f;
+                __result = PlayerTotalLimit(character) + 7f;
             }
         }
 
@@ -251,7 +259,14 @@ namespace UnlimitedSpeed
                 if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt)
                     && instruction.operand is MethodInfo method && method == shipMax)
                 {
-                    instruction.operand = replacement;
+                    // Pousse le personnage propriétaire du jetpack avant l'appel à PlayerLimit(MyCharacter).
+                    var loadComponent = new CodeInstruction(OpCodes.Ldarg_0);
+                    loadComponent.labels.AddRange(instruction.labels);
+                    loadComponent.blocks.AddRange(instruction.blocks);
+                    yield return loadComponent;
+                    yield return new CodeInstruction(OpCodes.Call, jetpackCharacter);
+                    yield return new CodeInstruction(OpCodes.Call, replacement);
+                    continue;
                 }
                 yield return instruction;
             }

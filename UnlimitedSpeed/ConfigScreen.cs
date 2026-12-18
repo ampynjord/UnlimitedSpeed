@@ -15,6 +15,7 @@ namespace UnlimitedSpeed
         const float RowHeight = 0.05f;
 
         readonly SpeedConfig config = SpeedConfig.Current;
+        SpeedMode mode;
 
         MyGuiControlButton modeButton;
         MyGuiControlTextbox globalBox, smallBox, largeBox, playerBox;
@@ -28,6 +29,7 @@ namespace UnlimitedSpeed
             EnabledBackgroundFade = true;
             m_closeOnEsc = true;
             CloseButtonEnabled = true;
+            mode = config.Mode;
             RecreateControls(true);
         }
 
@@ -42,7 +44,7 @@ namespace UnlimitedSpeed
 
             AddLabel(y, "Mode");
             modeButton = new MyGuiControlButton(
-                new Vector2(0.06f, y), size: new Vector2(0.2f, 0.04f), text: new StringBuilder(ModeText(config.Mode)),
+                new Vector2(0.06f, y), size: new Vector2(0.2f, 0.04f), text: new StringBuilder(ModeText(mode)),
                 onButtonClick: _ => CycleMode());
             Controls.Add(modeButton);
             y += RowHeight * 1.4f;
@@ -94,7 +96,7 @@ namespace UnlimitedSpeed
         void ShowModeValues()
         {
             syncing = true;
-            switch (config.Mode)
+            switch (mode)
             {
                 case SpeedMode.Unlimited:
                     SetBoxes(SpeedConfig.EngineMax, SpeedConfig.EngineMax, SpeedConfig.EngineMax, SpeedConfig.EngineMax);
@@ -115,6 +117,10 @@ namespace UnlimitedSpeed
                     smallFiniteText = FormatSpeed(config.SmallGridSpeed);
                     largeFiniteText = FormatSpeed(config.LargeGridSpeed);
                     playerFiniteText = FormatSpeed(config.PlayerSpeed);
+                    // Put the saved per-category values back (the previous mode may have been Global).
+                    smallBox.Text = smallFiniteText;
+                    largeBox.Text = largeFiniteText;
+                    playerBox.Text = playerFiniteText;
                     smallCheck.IsChecked = config.SmallGridUnlimited;
                     largeCheck.IsChecked = config.LargeGridUnlimited;
                     playerCheck.IsChecked = config.PlayerUnlimited;
@@ -170,7 +176,7 @@ namespace UnlimitedSpeed
         /// </summary>
         void EnforcePlayerMinimum()
         {
-            if (config.Mode != SpeedMode.PerCategory) return;
+            if (mode != SpeedMode.PerCategory) return;
             bool previous = syncing;
             syncing = true;
             if (smallCheck.IsChecked || largeCheck.IsChecked)
@@ -190,7 +196,7 @@ namespace UnlimitedSpeed
 
         void OnGridSettingsChanged()
         {
-            if (syncing || config.Mode != SpeedMode.PerCategory) return;
+            if (syncing || mode != SpeedMode.PerCategory) return;
             RefreshCategoryBoxes();
             EnforcePlayerMinimum();
             RefreshCategoryBoxes();
@@ -199,7 +205,7 @@ namespace UnlimitedSpeed
 
         void OnPlayerSettingsChanged()
         {
-            if (syncing || config.Mode != SpeedMode.PerCategory) return;
+            if (syncing || mode != SpeedMode.PerCategory) return;
             RefreshCategoryBoxes();
             EnforcePlayerMinimum();
             RefreshCategoryBoxes();
@@ -209,9 +215,9 @@ namespace UnlimitedSpeed
         /// <summary>Grise les champs sans effet dans le mode courant.</summary>
         void UpdateEnabledStates()
         {
-            bool perCategory = config.Mode == SpeedMode.PerCategory;
+            bool perCategory = mode == SpeedMode.PerCategory;
 
-            globalBox.Enabled = config.Mode == SpeedMode.Global;
+            globalBox.Enabled = mode == SpeedMode.Global;
 
             smallCheck.Enabled = largeCheck.Enabled = playerCheck.Enabled = perCategory;
             smallBox.Enabled = perCategory && !smallCheck.IsChecked;
@@ -242,8 +248,8 @@ namespace UnlimitedSpeed
 
         void CycleMode()
         {
-            config.Mode = (SpeedMode)(((int)config.Mode + 1) % 4);
-            modeButton.Text = ModeText(config.Mode);
+            mode = (SpeedMode)(((int)mode + 1) % 4);
+            modeButton.Text = ModeText(mode);
             ShowModeValues();
         }
 
@@ -271,7 +277,8 @@ namespace UnlimitedSpeed
 
         void Apply()
         {
-            switch (config.Mode)
+            config.Mode = mode;
+            switch (mode)
             {
                 case SpeedMode.Global:
                     config.GlobalSpeed = Parse(globalBox, config.GlobalSpeed);

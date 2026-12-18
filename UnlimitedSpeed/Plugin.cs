@@ -250,7 +250,7 @@ namespace UnlimitedSpeed
             }
             else if (entity is MyCharacter character)
             {
-                __result = PlayerTotalLimit(character) + 7f;
+                __result = PlayerLimit(character) + 7f;
             }
         }
 

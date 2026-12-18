@@ -41,7 +41,7 @@ namespace UnlimitedSpeed
         /// <summary>Version du format des réglages : les versions précédentes avaient des vitesses par défaut inventées.</summary>
         public const int CurrentVersion = 2;
 
-        public int Version = CurrentVersion;
+        public int Version;
 
         public SpeedMode Mode = SpeedMode.Unlimited;
 
@@ -57,7 +57,12 @@ namespace UnlimitedSpeed
 
         static string FilePath => Path.Combine(MyFileSystem.UserDataPath, "Storage", "UnlimitedSpeed.cfg");
 
-        public static SpeedConfig Current { get; private set; } = new SpeedConfig();
+        static SpeedConfig CreateDefault()
+        {
+            return new SpeedConfig { Version = CurrentVersion };
+        }
+
+        public static SpeedConfig Current { get; private set; } = CreateDefault();
 
         public static void Load()
         {
@@ -66,15 +71,21 @@ namespace UnlimitedSpeed
                 if (File.Exists(FilePath))
                 {
                     using (var stream = File.OpenRead(FilePath))
-                        Current = (SpeedConfig)new XmlSerializer(typeof(SpeedConfig)).Deserialize(stream) ?? new SpeedConfig();
+                        Current = (SpeedConfig)new XmlSerializer(typeof(SpeedConfig)).Deserialize(stream) ?? CreateDefault();
+                    // A config written before versioning has no <Version> element; its field stays 0 and
+                    // gets migrated here. New configs are always created and saved with CurrentVersion.
                     if (Current.Version < CurrentVersion)
                         Migrate();
+                }
+                else
+                {
+                    Current = CreateDefault();
                 }
             }
             catch (Exception e)
             {
                 Plugin.Log("Unreadable config, using defaults: " + e.Message);
-                Current = new SpeedConfig();
+                Current = CreateDefault();
             }
         }
 
@@ -99,6 +110,7 @@ namespace UnlimitedSpeed
         {
             try
             {
+                Current.Version = CurrentVersion;
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 using (var stream = File.Create(FilePath))
                     new XmlSerializer(typeof(SpeedConfig)).Serialize(stream, Current);

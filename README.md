@@ -16,11 +16,17 @@ set one limit for everything, or tune small grids, large grids and the player (j
   so ships and players genuinely go faster.
 - **Speed dial adapts**: the HUD dial scales to the limit of whatever you control (small grid, large grid, or character).
 - **In-game settings window**: open it with the gear button next to the plugin in Pulsar. Fields that have no effect
-  in the selected mode are greyed out.
+  in the selected mode are greyed out and show the values that mode really applies: the vanilla limits in **Game
+  default** (100 m/s for grids, 110 m/s total for the jetpack), the engine ceiling in **Unlimited** with every
+  **Unlimited** box ticked, the global limit everywhere in **Global**.
 - **Player jetpack limit**: the number you enter for the player is the total jetpack speed, running speed included.
   It applies while the jetpack produces thrust and never goes below the fastest grid limit, so you can still follow
-  or move inside a ship that is faster than the player limit. The settings screen keeps it at or above that minimum.
-  Walking, ladders and free fall keep the game's own caps, which follow the same fastest grid limit.
+  or move inside a ship that is faster than the player limit. In **Per category** the settings enforce it directly:
+  raising a grid speed raises the jetpack value with it, the jetpack cannot be typed below the fastest grid, and when
+  a grid is unlimited the jetpack becomes unlimited too. A row marked **Unlimited** shows the engine ceiling
+  (149,896,220 m/s) in its number field while it is ticked; unticking it restores the last finite speed set for that
+  row. Walking, ladders and free fall keep the game's own caps, which follow the same fastest grid limit.
+- **Real defaults**: the stored default speeds are the game's own limits (100 m/s, 110 m/s total for the jetpack).
 - Settings are saved automatically and apply to grids already loaded when you click **Apply**.
 
 ## Install

@@ -29,13 +29,27 @@ namespace UnlimitedSpeed
         /// <summary>Plafond codé en dur dans le jeu (MyGridPhysics) : ~0,5 c.</summary>
         public const float EngineMax = 149896220f;
 
+        /// <summary>Limite vanilla des vaisseaux (MyGridPhysics.MAX).</summary>
+        public const float VanillaShipLimit = 100f;
+
+        /// <summary>Vitesse de course maximale par défaut d'un personnage (MaxSprintSpeed).</summary>
+        public const float VanillaRunSpeed = 10f;
+
+        /// <summary>Vitesse totale vanilla du jetpack : limite des vaisseaux + course.</summary>
+        public const float VanillaPlayerLimit = VanillaShipLimit + VanillaRunSpeed;
+
+        /// <summary>Version du format des réglages : les versions précédentes avaient des vitesses par défaut inventées.</summary>
+        public const int CurrentVersion = 2;
+
+        public int Version = CurrentVersion;
+
         public SpeedMode Mode = SpeedMode.Unlimited;
 
-        public float GlobalSpeed = 1000f;
+        public float GlobalSpeed = VanillaShipLimit;
 
-        public float SmallGridSpeed = 500f;
-        public float LargeGridSpeed = 300f;
-        public float PlayerSpeed = 500f;
+        public float SmallGridSpeed = VanillaShipLimit;
+        public float LargeGridSpeed = VanillaShipLimit;
+        public float PlayerSpeed = VanillaPlayerLimit;
 
         public bool SmallGridUnlimited;
         public bool LargeGridUnlimited;
@@ -52,7 +66,9 @@ namespace UnlimitedSpeed
                 if (File.Exists(FilePath))
                 {
                     using (var stream = File.OpenRead(FilePath))
-                        Current = (SpeedConfig)new XmlSerializer(typeof(SpeedConfig)).Deserialize(stream);
+                        Current = (SpeedConfig)new XmlSerializer(typeof(SpeedConfig)).Deserialize(stream) ?? new SpeedConfig();
+                    if (Current.Version < CurrentVersion)
+                        Migrate();
                 }
             }
             catch (Exception e)
@@ -60,6 +76,23 @@ namespace UnlimitedSpeed
                 Plugin.Log("Unreadable config, using defaults: " + e.Message);
                 Current = new SpeedConfig();
             }
+        }
+
+        /// <summary>
+        /// Les anciennes configs contenaient des valeurs par défaut arbitraires (200/300/500/1000).
+        /// On les remplace une fois par les vraies limites du jeu ; le mode choisi est conservé.
+        /// </summary>
+        static void Migrate()
+        {
+            Current.GlobalSpeed = VanillaShipLimit;
+            Current.SmallGridSpeed = VanillaShipLimit;
+            Current.LargeGridSpeed = VanillaShipLimit;
+            Current.PlayerSpeed = VanillaPlayerLimit;
+            Current.SmallGridUnlimited = false;
+            Current.LargeGridUnlimited = false;
+            Current.PlayerUnlimited = false;
+            Current.Version = CurrentVersion;
+            Save();
         }
 
         public static void Save()
@@ -118,7 +151,8 @@ namespace UnlimitedSpeed
             }
         }
 
-        static float Clamp(float value)
+        /// <summary>Borne une vitesse entre 0 et le plafond du moteur.</summary>
+        public static float Clamp(float value)
         {
             if (float.IsNaN(value)) return 0f;
             return Math.Max(0f, Math.Min(EngineMax, value));
